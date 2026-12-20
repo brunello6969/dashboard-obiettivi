@@ -201,7 +201,8 @@ nav button[data-k=idee]{--cc:var(--c-idee)} nav button[data-k=todo]{--cc:var(--c
   <main class="board" id="board"></main>
 
   <div class="foot">
-    <span>I dati restano su questo dispositivo.</span>
+    <span id="sync-st">I dati restano su questo dispositivo.</span>
+    <button id="sync" type="button">Sincronizza</button>
     <span class="kbd">Tasto <kbd>N</kbd> per aggiungere.</span>
     <button id="exp" type="button">Esporta backup</button>
     <button id="imp" type="button">Importa</button>
@@ -270,7 +271,7 @@ function norm(d){ // completa id e meta mancanti
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));return valid(d)?norm(d):empty()}catch{return empty()}}
 let S=load(), tab='idee', undoSnap=null, undoTimer=0;
 const doneOpen={}, stepsOpen={};
-const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const save=()=>{S.meta.u=Date.now();localStorage.setItem(KEY,JSON.stringify(S));schedSync()}; // meta.u = ultima modifica, decide chi vince nella sincronizzazione
 navigator.storage?.persist?.(); // chiede al browser di non cancellare i dati da solo
 function commit(){save();render()}
 
@@ -533,6 +534,57 @@ file.onchange=async()=>{
   }catch{alert('File non valido. Scegli un backup esportato da questa dashboard.')}
   file.value='';
 };
+
+/* ---------- Sincronizzazione (gist privato GitHub) ---------- */
+// shortcut: vince l'ultima modifica (nessun merge fine), e i gist >1MB vengono troncati; passare a Supabase se serve.
+const TK='dashboard-token', GK='dashboard-gist', GD='dashboard-obiettivi-dati', GF='dashboard.json';
+let syncT=0, syncing=false, again=false;
+const gh=(p,o={})=>fetch('https://api.github.com'+p,{...o,headers:{Authorization:'Bearer '+localStorage.getItem(TK),Accept:'application/vnd.github+json'}})
+  .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+const stat=m=>{$('sync-st').textContent=m};
+function schedSync(){clearTimeout(syncT);if(localStorage.getItem(TK))syncT=setTimeout(sync,1500)}
+const push=id=>gh('/gists/'+id,{method:'PATCH',body:JSON.stringify({files:{[GF]:{content:JSON.stringify({u:S.meta.u,data:S})}}})});
+async function findGist(){
+  let id=localStorage.getItem(GK);if(id)return id;
+  const g=(await gh('/gists?per_page=100')).find(x=>x.description===GD);
+  id=g?g.id:(await gh('/gists',{method:'POST',body:JSON.stringify({description:GD,public:false,
+    files:{[GF]:{content:JSON.stringify({u:0,data:empty()})}}})})).id;
+  localStorage.setItem(GK,id);return id;
+}
+async function sync(){
+  if(!localStorage.getItem(TK))return;
+  if(syncing){again=true;return}
+  syncing=true;
+  try{
+    const first=!localStorage.getItem(GK), id=await findGist();
+    let r={u:0,data:empty()};
+    try{const x=JSON.parse((await gh('/gists/'+id)).files[GF].content);if(valid(x.data))r=x}catch(e){if(e.message==='404')throw e}
+    const lu=S.meta.u||0;
+    if(first){ // primo collegamento: unisce per id, così nessuna idea va persa
+      const m=norm(r.data);
+      Object.keys(SEC).forEach(k=>{const have=new Set(m[k].map(x=>x.id));S[k].forEach(x=>have.has(x.id)||m[k].push(x))});
+      Object.entries(S.meta.days).forEach(([d,n])=>{m.meta.days[d]=Math.max(m.meta.days[d]||0,n)});
+      S=m;S.meta.u=Date.now();localStorage.setItem(KEY,JSON.stringify(S));render();await push(id);
+    }else if(r.u>lu){S=norm(r.data);S.meta.u=r.u;localStorage.setItem(KEY,JSON.stringify(S));render()}
+    else if(lu>r.u)await push(id);
+    stat('Sincronizzato ✓');
+  }catch(e){
+    if(e.message==='404')localStorage.removeItem(GK);
+    stat(e.message==='401'?'Token non valido':'Non sincronizzato (offline?)');
+  }
+  syncing=false;
+  if(again){again=false;sync()}
+}
+$('sync').onclick=()=>{
+  const t=prompt('Incolla il token GitHub (permesso "gist"). Lascia vuoto per spegnere la sincronizzazione.','');
+  if(t===null)return;
+  localStorage.removeItem(GK);
+  if(t.trim()){localStorage.setItem(TK,t.trim());stat('Sincronizzo…');sync()}
+  else{localStorage.removeItem(TK);stat('I dati restano su questo dispositivo.')}
+};
+if(localStorage.getItem(TK)){stat('Sincronizzo…');sync()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+addEventListener('online',sync);
 
 /* ---------- Avvio ---------- */
 const q=parseAdd(location.search);
