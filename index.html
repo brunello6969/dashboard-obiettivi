@@ -99,6 +99,11 @@ li.done .t{color:var(--mut);text-decoration:line-through;text-decoration-color:c
 .col[data-k=idee]>ul>.sw>li{flex:1}
 .idea{background:linear-gradient(135deg,color-mix(in srgb,var(--c-idee) 12%,var(--surface)),var(--surface) 75%);
   border-color:color-mix(in srgb,var(--c-idee) 32%,var(--line));box-shadow:inset 3px 0 0 var(--c-idee);padding:10px 10px 10px 15px;gap:8px}
+/* Da fare: risalta finché è aperta, si spegne quando è completata */
+.todo:not(.done){background:linear-gradient(135deg,color-mix(in srgb,var(--c-todo) 16%,var(--surface)),var(--surface) 80%);
+  border-color:color-mix(in srgb,var(--c-todo) 45%,var(--line));box-shadow:inset 4px 0 0 var(--c-todo);padding:14px 12px 14px 17px;align-items:center}
+.todo:not(.done) .t{font-size:16.5px;font-weight:600;line-height:1.35}
+.todo:not(.done) .chk{width:26px;height:26px;border-color:var(--c-todo)}
 .idea .pill{height:30px;padding:0 10px;font-size:12.5px;gap:5px}
 .idea .pills{gap:6px}
 .idea .t{font-size:16px;font-weight:500;line-height:1.35}
@@ -409,7 +414,7 @@ function stepsPanel(x){
 function row(k,x){
   const sw=el('div','sw');sw.dataset.id=x.id;
   const bg=el('div','bg');bg.innerHTML=`<span class="l">${svg(k==='idee'?'arrow':'check',22)}</span><span class="r">${svg('trash',22)}</span>`;
-  const li=el('li',(k==='idee'?'idea ':k==='obiettivi'?'goal ':'')+(x.done?'done':''));
+  const li=el('li',(k==='idee'?'idea ':k==='obiettivi'?'goal ':'todo ')+(x.done?'done':''));
   const t=el('span','t',x.t);t.onclick=()=>edit(t,()=>x.t,v=>{x.t=v});
   const rm=ibtn('x','Elimina',()=>collapse(sw,()=>del(k,x.id)));
   const doToggle=()=>collapse(sw,()=>{toggle(k,x.id);commit()});
