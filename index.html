@@ -575,7 +575,7 @@ async function sync(){
     stat('Sincronizzato ✓');
   }catch(e){
     if(e.message==='404')localStorage.removeItem(GK);
-    stat(e.message==='401'?'Token non valido':'Non sincronizzato (offline?)');
+    stat(e.message==='401'||e.message==='403'?'Token non valido, scaduto o senza permesso gist':'Non sincronizzato (offline?)');
   }
   syncing=false;
   if(again){again=false;sync()}
@@ -584,7 +584,8 @@ $('sync').onclick=()=>{
   const t=prompt('Incolla il token GitHub (permesso "gist"). Lascia vuoto per spegnere la sincronizzazione.','');
   if(t===null)return;
   localStorage.removeItem(GK);
-  if(t.trim()){localStorage.setItem(TK,t.trim());stat('Sincronizzo…');sync()}
+  const tok=t.replace(/[\s"'“”‘’]/g,''); // toglie spazi, a capo e virgolette portati dal copia-incolla
+  if(tok){localStorage.setItem(TK,tok);stat('Sincronizzo…');sync()}
   else{localStorage.removeItem(TK);stat('I dati restano su questo dispositivo.')}
 };
 if(localStorage.getItem(TK)){stat('Sincronizzo…');sync()}
